@@ -197,4 +197,45 @@ const usageOf = (h, i) => h.chat[i].extra?.cache_usage;
     assert.equal(usageOf(h, 0)?.cache_read, 512);
 }
 
-console.log('Cache Stats behavior tests passed (8 scenarios).');
+// 9. OpenAI Responses stream from a Codex proxy (named events): input_tokens
+//    includes cached_tokens; usage arrives only on response.completed.
+{
+    const h = makeHarness();
+    h.chat.push({ is_user: false, extra: {} });
+    h.emit('GENERATION_STARTED', 'normal');
+    const events = [
+        { type: 'response.created', response: { id: 'r', status: 'in_progress', usage: null } },
+        { type: 'response.output_text.delta', item_id: 'm', delta: 'Hi' },
+        { type: 'response.completed', response: { id: 'r', status: 'completed', usage: { input_tokens: 17167, input_tokens_details: { cached_tokens: 17164, cache_write_tokens: 0 }, output_tokens: 24, output_tokens_details: { reasoning_tokens: 10 } } } },
+    ];
+    const body = events.map(e => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join('');
+    h.respondWith(() => new Response(body, { headers: { 'content-type': 'text/event-stream' } }));
+    await drain(await h.fetch());
+    await settle();
+    h.emit('GENERATION_ENDED');
+    const u = usageOf(h, 0);
+    assert.equal(u.provider, 'openai');
+    assert.equal(u.cache_read, 17164);
+    assert.equal(u.input_tokens, 3);
+    assert.equal(u.total_input, 17167, 'cached tokens are not counted twice');
+    assert.equal(u.output_tokens, 24);
+    assert.equal(u.cache_reported, true);
+}
+
+// 10. Non-streamed Responses object (a Codex quiet prompt or a non-streaming chat).
+{
+    const h = makeHarness();
+    h.chat.push({ is_user: false, extra: {} });
+    h.emit('GENERATION_STARTED', 'normal');
+    h.respondWith(() => new Response(JSON.stringify({ object: 'response', status: 'completed', output_text: 'x', text: { format: { type: 'text' } }, usage: { input_tokens: 4000, input_tokens_details: { cached_tokens: 3584 }, output_tokens: 9 } }), { headers: { 'content-type': 'application/json' } }));
+    await (await h.fetch()).json();
+    await settle();
+    h.emit('GENERATION_ENDED');
+    await settle();
+    const u = usageOf(h, 0);
+    assert.equal(u.total_input, 4000);
+    assert.equal(u.cache_read, 3584);
+    assert.equal(u.input_tokens, 416);
+}
+
+console.log('Cache Stats behavior tests passed (10 scenarios).');

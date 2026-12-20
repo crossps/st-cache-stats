@@ -1,6 +1,6 @@
 # Cache Stats
 
-SillyTavern does not persist Anthropic, OpenAI-style, or Gemini prompt-cache usage on
+SillyTavern does not persist Anthropic, OpenAI-style, Codex, or Gemini prompt-cache usage on
 chat messages. Cache Stats captures that usage during generation, stores it on
 the assistant message, and adds a database icon to the message-actions row.
 
@@ -38,6 +38,10 @@ provider settings, endpoints, or request behavior.
   from SillyTavern's streamed Gemini responses. Gemini's implicit caching has no
   write step, so Gemini replies show reads only; a reply with no cached tokens is
   a miss. Output includes thinking tokens
+- OpenAI Responses API usage from a Codex (ChatGPT login) reverse proxy: the
+  `response.completed` event, or the response object of a non-streamed reply.
+  `input_tokens` already includes `cached_tokens`, so they are not double-counted;
+  output includes reasoning tokens
 - Non-streaming usage objects returned as JSON
 
 Quiet and impersonate generations are skipped, and their usage can never land

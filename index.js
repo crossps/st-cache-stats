@@ -4,7 +4,8 @@
  *
  * SillyTavern does not persist provider usage. This extension tees the generate
  * stream, reads the usage the provider reports (Anthropic message_start /
- * message_delta, OpenAI usage, Gemini usageMetadata), stores it on the message
+ * message_delta, OpenAI usage, OpenAI Responses response.completed from a
+ * Codex proxy, Gemini usageMetadata), stores it on the message
  * extra, and adds a database icon to the message-actions row.
  *
  * Each generation owns its capture: usage from a quiet/background generation
@@ -80,6 +81,31 @@ function normalizeGemini(meta) {
         write: 0,
         read,
         reported: prompt != null,
+    });
+}
+
+/**
+ * OpenAI Responses usage (a Codex reverse proxy): input_tokens INCLUDES
+ * cached_tokens, unlike Anthropic's input_tokens, and output_tokens includes
+ * reasoning. It arrives on response.completed, or on the response object of a
+ * non-streamed reply.
+ */
+function normalizeResponses(usage) {
+    if (!usage || typeof usage !== 'object') return null;
+    const input = num(usage.input_tokens);
+    const output = num(usage.output_tokens);
+    if (input == null && output == null) return null;
+    const details = usage.input_tokens_details && typeof usage.input_tokens_details === 'object'
+        ? usage.input_tokens_details
+        : null;
+    const read = num(details?.cached_tokens) ?? 0;
+    const write = num(details?.cache_write_tokens) ?? 0;
+    return finish('openai', {
+        uncached: Math.max(0, (input ?? 0) - read - write),
+        output: output ?? 0,
+        write,
+        read,
+        reported: has(details, 'cached_tokens'),
     });
 }
 
@@ -166,6 +192,14 @@ function extractUsageFromPayload(obj, capture) {
     const take = usage => { if (usage) capture.usage = mergeUsage(capture.usage, usage); };
     if (obj.usageMetadata && typeof obj.usageMetadata === 'object') {
         take(normalizeGemini(obj.usageMetadata));
+        return;
+    }
+    if (typeof obj.type === 'string' && obj.type.startsWith('response.')) {
+        if (obj.response?.usage) take(normalizeResponses(obj.response.usage));
+        return;
+    }
+    if (obj.object === 'response') {
+        take(normalizeResponses(obj.usage));
         return;
     }
     if (obj.type === 'message_start' && obj.message?.usage) {

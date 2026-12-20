@@ -9,7 +9,7 @@ const [source, css, readme, manifestText] = await Promise.all([
 ]);
 const manifest = JSON.parse(manifestText);
 
-assert.equal(manifest.version, '1.3.0', 'release version should be 1.3.0');
+assert.equal(manifest.version, '1.4.0', 'release version should be 1.4.0');
 assert.match(source, /cache_read_input_tokens/, 'Anthropic cache-read capture must remain');
 assert.match(source, /cache_creation_input_tokens/, 'Anthropic cache-write capture must remain');
 assert.match(source, /parseSseStream/, 'stream usage capture must remain');
@@ -35,4 +35,4 @@ assert.ok(!/proxy URL|synchroniz|prompt-cache policy/i.test(readme), 'README mus
 
 assert.ok(!/drop-shadow/.test(css), 'state icons are colour only, no glow');
 
-console.log('Cache Stats 1.3.0 release checks passed.');
+console.log('Cache Stats 1.4.0 release checks passed.');
